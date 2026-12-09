@@ -180,9 +180,41 @@ const squish = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
 const KEYWORDS_MAX = 8000;
 // Acessorios: variacoes que sao pecas vendidas separadas (aparecem sozinhas na busca).
+// Cada item: o nome exato da variacao, ou { label, vars } para juntar varias (ex.: canos de varios
+// tamanhos viram um resultado so, que abre no primeiro tamanho).
 const PART_VARIANTS = {
   'suporte-de-vara-premium-completo': ['Somente copo', 'Somente ferradura'],
+  'regua-cantoneira': ['Somente a Cantoneira - Azul', 'Somente a Cantoneira - Preto'],
+  'suporte-de-vara-slim-em-borracha': ['Apoio de Borracha (Reposição)', 'Copo de Borracha (Reposição)'],
+  'suporte-horizontal-completo': ['Somente peça plástica'],
+  'porta-pernada-cano': [
+    { label: 'Somente Cano (20 a 100cm)', vars: ['Somente Cano - 20cm', 'Somente Cano - 30cm', 'Somente Cano - 40cm', 'Somente Cano - 50cm', 'Somente Cano - 60cm', 'Somente Cano - 70cm', 'Somente Cano - 80cm', 'Somente Cano - 100cm'] },
+    'Trava Linha Cano (Borracha)',
+    'Apoio Anzol Cano',
+  ],
 };
+// Mesma regra do catalogo (app.js) para achar a foto da peca pelo nome do arquivo.
+function partImage(p, name) {
+  // Produto com foto definida por variacao (variantImageMap): usa essa, como o catalogo faz.
+  if (p.variantImageMap) {
+    const color = ((p.swatches || [])[0] || [])[0];
+    const mapped = p.variantImageMap[`${name}::${color}`] || p.variantImageMap[name];
+    if (mapped) return mapped;
+  }
+  const STOP = ['somente', 'apenas', 'de', 'do', 'da', 'reposicao'];
+  const words = slugify(name).split('-').filter((w) => w.length >= 3 && !STOP.includes(w));
+  const same = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4) && Math.abs(a.length - b.length) <= 2);
+  let best = null, top = 0;
+  for (const src of p.images || []) {
+    const tokens = slugify(src.split('/').pop().replace(/\.[a-z0-9]+$/i, '')).split('-');
+    const score = words.filter((w) => tokens.some((t) => same(w, t))).length;
+    if (score > top) { top = score; best = src; }
+  }
+  if (best) return best;
+  const map = p.variantImageMap || {};
+  const color = ((p.swatches || [])[0] || [])[0];
+  return map[`${name}::${color}`] || map[name] || p.img;
+}
 function uniqWords(str) {
   const seen = new Set();
   return String(str).split(/\s+/).filter((w) => {
@@ -284,17 +316,20 @@ function fromDataJs(cfg, catalogDir) {
   for (const [slug, names] of Object.entries(PART_VARIANTS)) {
     const p = list.find((x) => x.slug === slug);
     if (!p) throw new Error(`PART_VARIANTS: produto ${slug} nao existe mais em ${file}`);
-    for (const name of names) {
-      const v = (p.vars || []).find((x) => x[0] === name);
-      if (!v) throw new Error(`PART_VARIANTS: variacao "${name}" nao existe mais em ${slug}`);
-      const word = slugify(name).split('-').filter((w) => !['somente', 'apenas', 'a', 'o'].includes(w)).join('-');
-      const img = (p.images || []).find((src) => slugify(src.split('/').pop().replace(/\.[a-z0-9]+$/i, '')) === word) || p.img;
+    for (const entry of names) {
+      const group = typeof entry === 'string' ? [entry] : entry.vars;
+      const label = typeof entry === 'string' ? entry : entry.label;
+      for (const name of group) {
+        if (!(p.vars || []).some((x) => x[0] === name)) throw new Error(`PART_VARIANTS: variacao "${name}" nao existe mais em ${slug}`);
+      }
+      const name = group[0];
+      const v = p.vars.find((x) => x[0] === name);
       items.push({
         slug: `${p.slug}~${slugify(name)}`,
-        name: squish(`${p.name} — ${name}`),
-        image: absoluteImage(img, cfg.url),
+        name: squish(`${p.name} — ${label}`),
+        image: absoluteImage(partImage(p, name), cfg.url),
         price: v[1] ? squish(String(v[1])) : '',
-        keywords: squish([p.category, name, 'peça avulsa reposição', (p.skuVariants || []).filter((x) => (x.opts || [])[0] === name).map((x) => `${(x.opts || []).join(' ')} ${x.sku || ''}`).join(' ')].join(' ')),
+        keywords: squish([p.category, group.join(' '), 'peça avulsa reposição', (p.skuVariants || []).filter((x) => group.includes((x.opts || [])[0])).map((x) => `${(x.opts || []).join(' ')} ${x.sku || ''}`).join(' ')].join(' ')),
       });
     }
   }
