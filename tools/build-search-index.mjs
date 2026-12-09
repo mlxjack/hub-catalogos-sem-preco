@@ -179,6 +179,10 @@ const stripTags = (html) => String(html || '').replace(/<[^>]*>/g, ' ').replace(
 const squish = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
 const KEYWORDS_MAX = 8000;
+// Acessorios: variacoes que sao pecas vendidas separadas (aparecem sozinhas na busca).
+const PART_VARIANTS = {
+  'suporte-de-vara-premium-completo': ['Somente copo', 'Somente ferradura'],
+};
 function uniqWords(str) {
   const seen = new Set();
   return String(str).split(/\s+/).filter((w) => {
@@ -258,7 +262,7 @@ function fromDataJs(cfg, catalogDir) {
   const list = win.PRODUCTS || [];
   if (!list.length) throw new Error(`${file}: window.PRODUCTS vazio`);
 
-  return list.map((p) => ({
+  const items = list.map((p) => ({
     slug: p.slug,
     name: squish(p.name),
     image: absoluteImage(p.img, cfg.url),
@@ -274,6 +278,31 @@ function fromDataJs(cfg, catalogDir) {
       stripTags(p.description),
     ].join(' ')),
   }));
+
+  // Pecas vendidas avulsas como variacao de outro produto ganham resultado proprio na busca,
+  // com a foto da peca e link que ja abre na variacao (#/produto/slug~variacao).
+  for (const [slug, names] of Object.entries(PART_VARIANTS)) {
+    const p = list.find((x) => x.slug === slug);
+    if (!p) throw new Error(`PART_VARIANTS: produto ${slug} nao existe mais em ${file}`);
+    for (const name of names) {
+      const v = (p.vars || []).find((x) => x[0] === name);
+      if (!v) throw new Error(`PART_VARIANTS: variacao "${name}" nao existe mais em ${slug}`);
+      const word = slugify(name).split('-').filter((w) => !['somente', 'apenas', 'a', 'o'].includes(w)).join('-');
+      const img = (p.images || []).find((src) => slugify(src.split('/').pop().replace(/\.[a-z0-9]+$/i, '')) === word) || p.img;
+      items.push({
+        slug: `${p.slug}~${slugify(name)}`,
+        name: squish(`${p.name} — ${name}`),
+        image: absoluteImage(img, cfg.url),
+        price: v[1] ? squish(String(v[1])) : '',
+        keywords: squish([p.category, name, 'peça avulsa reposição', (p.skuVariants || []).filter((x) => (x.opts || [])[0] === name).map((x) => `${(x.opts || []).join(' ')} ${x.sku || ''}`).join(' ')].join(' ')),
+      });
+    }
+  }
+  return items;
+}
+
+function slugify(str) {
+  return String(str).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
 function fromChumbadas(cfg, catalogDir) {
