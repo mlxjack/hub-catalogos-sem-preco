@@ -178,6 +178,21 @@ function absoluteImage(img, baseUrl) {
 const stripTags = (html) => String(html || '').replace(/<[^>]*>/g, ' ').replace(/&[a-z]+;/gi, ' ');
 const squish = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
+const KEYWORDS_MAX = 8000;
+// Acessorios: variacoes que sao pecas vendidas separadas (aparecem sozinhas na busca).
+const PART_VARIANTS = {
+  'suporte-de-vara-premium-completo': ['Somente copo', 'Somente ferradura'],
+};
+function uniqWords(str) {
+  const seen = new Set();
+  return String(str).split(/\s+/).filter((w) => {
+    const k = w.toLowerCase();
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).join(' ');
+}
+
 // ------------------------------------------------------------------- extratores
 
 /**
@@ -247,13 +262,47 @@ function fromDataJs(cfg, catalogDir) {
   const list = win.PRODUCTS || [];
   if (!list.length) throw new Error(`${file}: window.PRODUCTS vazio`);
 
-  return list.map((p) => ({
+  const items = list.map((p) => ({
     slug: p.slug,
     name: squish(p.name),
     image: absoluteImage(p.img, cfg.url),
     price: p.price ? squish(String(p.price)) : '',
-    keywords: squish([p.category, (p.swatches || []).map((s) => s[0]).join(' '), stripTags(p.description).slice(0, 160)].join(' ')),
+    // Variacoes (ex.: "Somente copo", "Somente ferradura"), opcoes e SKUs entram antes da
+    // descricao: o cliente costuma buscar pela peca/variacao, nao so pelo nome do produto.
+    keywords: squish([
+      p.category,
+      (p.vars || []).map((v) => (Array.isArray(v) ? v[0] : v)).join(' '),
+      (p.skuVariants || []).map((v) => (v.opts || []).join(' ')).join(' '),
+      (p.swatches || []).map((s) => s[0]).join(' '),
+      (p.skuVariants || []).map((v) => v.sku).filter(Boolean).join(' '),
+      stripTags(p.description),
+    ].join(' ')),
   }));
+
+  // Pecas vendidas avulsas como variacao de outro produto ganham resultado proprio na busca,
+  // com a foto da peca e link que ja abre na variacao (#/produto/slug~variacao).
+  for (const [slug, names] of Object.entries(PART_VARIANTS)) {
+    const p = list.find((x) => x.slug === slug);
+    if (!p) throw new Error(`PART_VARIANTS: produto ${slug} nao existe mais em ${file}`);
+    for (const name of names) {
+      const v = (p.vars || []).find((x) => x[0] === name);
+      if (!v) throw new Error(`PART_VARIANTS: variacao "${name}" nao existe mais em ${slug}`);
+      const word = slugify(name).split('-').filter((w) => !['somente', 'apenas', 'a', 'o'].includes(w)).join('-');
+      const img = (p.images || []).find((src) => slugify(src.split('/').pop().replace(/\.[a-z0-9]+$/i, '')) === word) || p.img;
+      items.push({
+        slug: `${p.slug}~${slugify(name)}`,
+        name: squish(`${p.name} — ${name}`),
+        image: absoluteImage(img, cfg.url),
+        price: v[1] ? squish(String(v[1])) : '',
+        keywords: squish([p.category, name, 'peça avulsa reposição', (p.skuVariants || []).filter((x) => (x.opts || [])[0] === name).map((x) => `${(x.opts || []).join(' ')} ${x.sku || ''}`).join(' ')].join(' ')),
+      });
+    }
+  }
+  return items;
+}
+
+function slugify(str) {
+  return String(str).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
 function fromChumbadas(cfg, catalogDir) {
@@ -267,7 +316,15 @@ function fromChumbadas(cfg, catalogDir) {
       name: squish(p.title),
       image: absoluteImage(p.image, cfg.url),
       price: prices.length ? priceLabel(Math.min(...prices), Math.max(...prices)) : '',
-      keywords: squish([p.category, (p.weights || []).join(' '), (p.hooks || []).join(' '), p.tags || ''].join(' ')),
+      // Todas as opcoes das variacoes (cor, montagem/olhal/haste, peso) e os SKUs.
+      keywords: squish([
+        p.category,
+        (p.weights || []).join(' '),
+        (p.hooks || []).join(' '),
+        p.tags || '',
+        (p.variants || []).flatMap((v) => (v.opts || []).map((o) => o.value)).join(' '),
+        (p.variants || []).map((v) => v.sku).filter(Boolean).join(' '),
+      ].join(' ')),
     };
   });
 }
@@ -383,7 +440,9 @@ for (const [key, cfg] of Object.entries(catalogs)) {
       const entry = { c: key, s: it.slug, n: it.name };
       if (it.image) entry.i = it.image;
       if (showPrices && it.price) entry.p = it.price;
-      if (it.keywords) entry.k = it.keywords.slice(0, 320);
+      // Palavras repetidas nao ajudam a busca (ela procura cada termo como trecho):
+      // sem repeticao cabe muito mais coisa util no limite.
+      if (it.keywords) entry.k = uniqWords(it.keywords).slice(0, KEYWORDS_MAX);
       products.push(entry);
       added++;
     }
