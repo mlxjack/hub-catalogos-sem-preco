@@ -178,6 +178,17 @@ function absoluteImage(img, baseUrl) {
 const stripTags = (html) => String(html || '').replace(/<[^>]*>/g, ' ').replace(/&[a-z]+;/gi, ' ');
 const squish = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
+const KEYWORDS_MAX = 8000;
+function uniqWords(str) {
+  const seen = new Set();
+  return String(str).split(/\s+/).filter((w) => {
+    const k = w.toLowerCase();
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).join(' ');
+}
+
 // ------------------------------------------------------------------- extratores
 
 /**
@@ -252,7 +263,16 @@ function fromDataJs(cfg, catalogDir) {
     name: squish(p.name),
     image: absoluteImage(p.img, cfg.url),
     price: p.price ? squish(String(p.price)) : '',
-    keywords: squish([p.category, (p.swatches || []).map((s) => s[0]).join(' '), stripTags(p.description).slice(0, 160)].join(' ')),
+    // Variacoes (ex.: "Somente copo", "Somente ferradura"), opcoes e SKUs entram antes da
+    // descricao: o cliente costuma buscar pela peca/variacao, nao so pelo nome do produto.
+    keywords: squish([
+      p.category,
+      (p.vars || []).map((v) => (Array.isArray(v) ? v[0] : v)).join(' '),
+      (p.skuVariants || []).map((v) => (v.opts || []).join(' ')).join(' '),
+      (p.swatches || []).map((s) => s[0]).join(' '),
+      (p.skuVariants || []).map((v) => v.sku).filter(Boolean).join(' '),
+      stripTags(p.description),
+    ].join(' ')),
   }));
 }
 
@@ -267,7 +287,15 @@ function fromChumbadas(cfg, catalogDir) {
       name: squish(p.title),
       image: absoluteImage(p.image, cfg.url),
       price: prices.length ? priceLabel(Math.min(...prices), Math.max(...prices)) : '',
-      keywords: squish([p.category, (p.weights || []).join(' '), (p.hooks || []).join(' '), p.tags || ''].join(' ')),
+      // Todas as opcoes das variacoes (cor, montagem/olhal/haste, peso) e os SKUs.
+      keywords: squish([
+        p.category,
+        (p.weights || []).join(' '),
+        (p.hooks || []).join(' '),
+        p.tags || '',
+        (p.variants || []).flatMap((v) => (v.opts || []).map((o) => o.value)).join(' '),
+        (p.variants || []).map((v) => v.sku).filter(Boolean).join(' '),
+      ].join(' ')),
     };
   });
 }
@@ -383,7 +411,9 @@ for (const [key, cfg] of Object.entries(catalogs)) {
       const entry = { c: key, s: it.slug, n: it.name };
       if (it.image) entry.i = it.image;
       if (showPrices && it.price) entry.p = it.price;
-      if (it.keywords) entry.k = it.keywords.slice(0, 320);
+      // Palavras repetidas nao ajudam a busca (ela procura cada termo como trecho):
+      // sem repeticao cabe muito mais coisa util no limite.
+      if (it.keywords) entry.k = uniqWords(it.keywords).slice(0, KEYWORDS_MAX);
       products.push(entry);
       added++;
     }
