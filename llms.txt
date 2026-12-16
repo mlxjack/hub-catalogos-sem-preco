@@ -1,0 +1,50 @@
+# Chumbada Oficial — Catálogos de produtos
+
+> Catálogos online da Chumbada Oficial, fabricante brasileira de anzóis, iscas soft, chumbadas, jig heads, acessórios e óculos polarizados para pesca. Venda direta da fábrica só para lojistas (atacado, com CNPJ); o pescador compra nos marketplaces.
+
+A Chumbada Oficial é uma fabricante brasileira de equipamento de pesca, de Santana de Parnaíba (SP). Produz e vende anzóis, iscas soft, chumbadas, jig heads, acessórios e óculos polarizados desenvolvidos para a pesca brasileira.
+
+Esta é a versão **sem preços**, para consulta de produtos. Os preços de atacado aparecem na loja B2B para lojistas aprovados.
+
+## Catálogos
+
+Cada linha de produtos tem o seu catálogo, com fotos, cores, tamanhos e especificações. O `llms.txt` de cada catálogo lista todos os produtos com o link direto de cada um.
+
+- [Anzóis & Jig Heads](https://anzois.chumbada.com.br/): Anzóis em várias medidas e modelos (incluindo a linha premium Quimipoint) e jig heads. 50 produtos. Lista: https://anzois.chumbada.com.br/llms.txt
+- [Iscas](https://iscas.chumbada.com.br/): Iscas soft: camarões, shads, grubs e outras iscas artificiais macias, em várias cores. 70 produtos. Lista: https://iscas.chumbada.com.br/llms.txt
+- [Chumbadas & Jig Heads](https://chumbadas.chumbada.com.br/): Chumbadas em diversos formatos, pesos e cores, e jig heads. 125 produtos. Lista: https://chumbadas.chumbada.com.br/llms.txt
+- [Acessórios](https://acessorios.chumbada.com.br/): Acessórios de pesca: linhas, alicates, snaps, estojos, suportes de vara, secretárias e muito mais. 82 produtos. Lista: https://acessorios.chumbada.com.br/llms.txt
+- [Óculos](https://oculos.chumbada.com.br/): Óculos polarizados para pesca, em vários modelos e lentes. 39 produtos. Lista: https://oculos.chumbada.com.br/llms.txt
+- [Pesqueiro](https://pesqueiro.chumbada.com.br/): Seleção de itens para pesca em pesqueiro (pesque-pague). 27 produtos. Lista: https://pesqueiro.chumbada.com.br/llms.txt
+
+Outra versão destes catálogos (com preços): https://catalogosdeprecos.chumbada.com.br/llms.txt
+
+## Como comprar
+
+- **Lojistas e distribuidores (atacado):** a venda direta da fábrica é só para empresas, pela loja B2B https://chumbadas.com.br.
+  1. Faça o cadastro da loja com CNPJ em https://chumbadas.com.br/account/register.
+  2. Depois que o cadastro é aprovado, os preços e o botão de compra aparecem na loja.
+  3. Pedido mínimo de R$ 900,00.
+  - Passo a passo: https://chumbadas.com.br/pages/processo-de-compras
+- **Pescador (consumidor final):** compre os produtos oficiais nos marketplaces:
+  - Mercado Livre: https://lista.mercadolivre.com.br/chumbada-oficial
+  - Shopee: https://shopee.com.br/search?keyword=chumbada%20oficial
+- Os catálogos são vitrines: não têm carrinho nem checkout.
+
+## Dados para leitura automática
+
+Os catálogos são aplicações em JavaScript: o conteúdo dos produtos não está no HTML inicial. Para ler os produtos sem executar JavaScript, use:
+
+- `https://catalogos.chumbada.com.br/search-index.json`: todos os produtos de todos os catálogos. Campos: `c` (catálogo), `s` (slug), `n` (nome), `i` (foto), `k` (palavras-chave: cores, SKUs, variações e parte da descrição). O objeto `catalogs` dá a URL base e o caminho de cada catálogo.
+- Link de um produto: URL do catálogo + caminho + slug, por exemplo `https://acessorios.chumbada.com.br/#/produto/adaptador-da-secretaria`. Slugs com `~` apontam para uma variação específica de um produto.
+- Os `llms.txt` de cada catálogo (acima) já trazem a lista de produtos com os links.
+
+## Contato
+
+- WhatsApp comercial: +55 11 94190-0602 (https://wa.me/5511941900602)
+- E-mail: comercial@chumbada.com.br
+- Site institucional: https://chumbada.com.br
+- Instagram: https://www.instagram.com/chumbada_oficial/
+- YouTube: https://www.youtube.com/@CHUMBADAOFICIAL
+
+_Atualizado em 2026-12-09._
